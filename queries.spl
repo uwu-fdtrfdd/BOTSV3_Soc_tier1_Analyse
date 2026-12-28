@@ -1,0 +1,93 @@
+# ==============================================================================
+# BOTSV3_Soc_tier1_Analyse — Splunk SPL Triage Queries
+# Dataset: Splunk BOTSv3 (public training dataset; fictional froth.ly env)
+# Platform: Splunk Enterprise 9.4.1 on Ubuntu (VMware)
+# Primary Index: botsv3
+# Time Range: All time (all screenshots captured 12/28/26)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 0. Full-History Index & Sourcetype Audit
+# Screenshot: screenshots/01-index-audit-tstats.png
+# Result: 1,974,865 total events across 112 index/sourcetype pairs
+# Top sourcetypes: syslog (283,976), stream:ip (227,872), osquery:results (219,997),
+#   stream:dns (218,456), winhostmon (129,679), aws:cloudwatchlogs:vpcflow (97,448),
+#   cisco:asa (80,192), wineventlog:security (46,469), main/csv (30,182)
+# ------------------------------------------------------------------------------
+| tstats count where index=* by index, sourcetype | sort - count
+
+# ------------------------------------------------------------------------------
+# Scenario 1 — DNS Baseline & Anomalies (stream:dns)
+# Screenshot: screenshots/02-dns-top-queries.png
+# Result: 218,456 events (top 20 queries)
+# Verdict: Baseline for known SaaS; Item to Review for internal EC2/RDS names
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="stream:dns"
+| stats count by query
+| sort - count
+| head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 2a — Endpoint Telemetry Pack Overview (osquery:results)
+# Screenshot: screenshots/03-osquery-top-packs.png
+# Result: 219,997 events (top 20 query packs)
+# Top pack: pack_process-monitoring_proc_events (214,923)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="osquery:results"
+| stats count by name
+| sort - count
+| head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 2b — Shell History Pivot by Host (osquery:results)
+# Screenshot: screenshots/04-osquery-shell-history-hosts.png
+# Result: 1,449 events across 2 hosts (gacrux.i-0920036c8ca91e501, hoth)
+# Verdict: Item to Review for shell history & persistence correlation
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="osquery:results" name="pack_incident-response_shell_history"
+| stats count values(host) as hosts by name
+| sort - count
+
+# ------------------------------------------------------------------------------
+# Scenario 3a — Windows Security EventCode Overview (WinEventLog:Security)
+# Screenshot: screenshots/05-wineventlog-top-eventcodes.png
+# Result: 46,469 events across 61 distinct EventCodes
+# Top codes: 5156 (11,501), 4689 (7,446), 4688 (7,427), 4673 (4,122), 5157 (4,109)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="WinEventLog:Security"
+| stats count by EventCode
+| sort - count
+
+# ------------------------------------------------------------------------------
+# Scenario 3b — Windows Security EventCode Pivot by Host
+# Screenshot: screenshots/06-wineventlog-pivot-eventcodes.png
+# Result: 9,473 events (4673: 4,122; 5157: 4,109; 4663: 1,239; 4625: 3)
+# Verdict: Item to Review (5157 on BSTOLL-L.froth.ly; 4625 on MKRAEUS-L/SEPM)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="WinEventLog:Security" EventCode IN (4625,4673,4663,5157)
+| stats count values(ComputerName) as hosts by EventCode
+| sort - count
+
+# ------------------------------------------------------------------------------
+# Scenario 4 — Firewall Activity & Inbound Denies (cisco:asa)
+# Screenshot: screenshots/07-cisco-asa-rex-summary.png
+# Result: 80,192 events (parsed with rex because CIM fields were absent)
+# Verdict: Baseline for 305012/SSL; Item to Review for 106001 inbound denies
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="cisco:asa"
+| rex "%ASA-\d+-(?<asa_id>\d+):\s+(?<asa_msg>[^:]+)"
+| stats count by asa_id, asa_msg
+| sort - count
+| head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 5 — AWS VPC Flow Rejects (aws:cloudwatchlogs:vpcflow)
+# Screenshot: screenshots/08-aws-vpcflow-rejects.png
+# Result: 2,727 REJECT events
+# Verdict: Item to Review (multi-port probing: 11211, 123, 161, 17, 19, 53, 5060, 81, 8088)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="aws:cloudwatchlogs:vpcflow" REJECT
+| rex "(?<src_ip>\d+\.\d+\.\d+\.\d+)\s+(?<dst_ip>\d+\.\d+\.\d+\.\d+)\s+\d+\s+(?<dst_port>\d+)"
+| stats count by src_ip, dst_ip, dst_port
+| sort - count
+| head 20

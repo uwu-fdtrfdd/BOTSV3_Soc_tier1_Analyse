@@ -1,0 +1,57 @@
+# BOTSv3 dataset archives and indexed data (too large for Git)
+botsv3_data_set/
+botsv3_data_set*.tgz
+botsv3_data_set*.tar.gz
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+*.7z
+*.rar
+
+# VM disk images and snapshots
+*.vmdk
+*.vmem
+*.vmsd
+*.vmx
+*.vmxf
+*.vdi
+*.vbox
+*.vhd
+*.vhdx
+*.ova
+*.ovf
+*.qcow2
+*.iso
+
+# Packet captures
+*.pcap
+*.pcapng
+*.cap
+
+# Logs, exports, and secrets
+*.log
+*.env
+.env.*
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+
+# OS and IDE junk
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.old
