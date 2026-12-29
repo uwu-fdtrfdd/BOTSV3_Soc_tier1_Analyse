@@ -91,3 +91,49 @@ index=botsv3 sourcetype="aws:cloudwatchlogs:vpcflow" REJECT
 | stats count by src_ip, dst_ip, dst_port
 | sort - count
 | head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 6 — HTTP Traffic & Status Codes (stream:http)
+# Screenshot: screenshots/09-http-top-sites.png
+# Result: 24,191 events (All time before 12/29/26 3:56:49 PM)
+# Verdict: Baseline for brew/Microsoft/OCSP; Item to Review for 169.254.169.254
+#   (EC2 metadata, 1,115), internal IPs, and 34.227.100.38:80 (404/503, 196)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="stream:http"
+| stats count values(status) as statuses by site
+| sort - count
+| head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 7 — AWS CloudTrail API Activity (aws:cloudtrail)
+# Screenshot: screenshots/10-aws-cloudtrail-api.png
+# Result: 6,571 events (All time before 12/29/26 4:01:50 PM)
+# Verdict: Baseline for Config/Inspector polling; Item to Review for RunInstances
+#   (576), GetCallerIdentity (304), KMS Decrypt (247), ListAccessKeys (59)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="aws:cloudtrail"
+| stats count by eventSource, eventName, userIdentity.type
+| sort - count
+| head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 8 — Cross-Sourcetype Host Pivot (gacrux* & BSTOLL-L*)
+# Screenshot: screenshots/11-host-pivot-gacrux-bstoll.png
+# Result: 114,023 events across 29 index/sourcetype/host rows
+# Highlight: Correlates 4 gacrux EC2 instances (osquery + DNS) and BSTOLL-L
+#   (WinEventLog:Security, WinHostMon, Sysmon, AppLocker, DNS, DHCP)
+# ------------------------------------------------------------------------------
+index=botsv3 ("gacrux*" OR "BSTOLL-L*")
+| stats count by index, sourcetype, host
+| sort - count
+
+# ------------------------------------------------------------------------------
+# Scenario 9 — Database & RDS Audit Activity (stream:mysql & aws:rds:audit)
+# Screenshot: screenshots/12-mysql-rds-audit-events.jpg
+# Result: 77,733 events (42,541 stream:mysql + 35,192 aws:rds:audit),
+#   Statistics (0) due to schema mismatch (login vs. user; raw aws:rds:audit)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype IN ("stream:mysql","aws:rds:audit")
+| stats count by sourcetype, user, src_ip
+| sort - count
+| head 20
