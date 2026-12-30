@@ -137,3 +137,30 @@ index=botsv3 sourcetype IN ("stream:mysql","aws:rds:audit")
 | stats count by sourcetype, user, src_ip
 | sort - count
 | head 20
+
+# ------------------------------------------------------------------------------
+# Scenario 3 Report — gacrux* Shell History & Baseline Checks
+# Screenshots:
+#   - screenshots/13-gacrux-shell-history-table.png (9 events, ec2-user)
+#   - screenshots/14-gacrux-shell-history-raw.png (raw JSON events)
+#   - screenshots/15-gacrux-osquery-raw-mounts-dev.png (79,533 events)
+#   - screenshots/16-gacrux-stream-dns.png (46,380 events)
+#   - screenshots/17-gacrux-kernel-modules.png (kernel modules)
+#   - screenshots/18-gacrux-crontab-reboot.png (reboot crontab entries)
+# Note: pack_fim_file_events returned no results in this lab view; pivoted to
+#   stats count by host, name and raw event inspection.
+# Verdict: Baseline (retain polaris.*.rds.amazonaws.com as pivot context)
+# ------------------------------------------------------------------------------
+index=botsv3 sourcetype="osquery:results" host="gacrux.i-0920036c8ca91e501" name="pack_incident-response_shell_history"
+| table _time, host, columns.username, columns.command
+| sort - _time
+
+index=botsv3 sourcetype="osquery:results" host="gacrux*"
+| stats count by host, _raw
+| sort - count
+| head 10
+
+index=botsv3 sourcetype="stream:dns" host="gacrux*"
+| stats count by host, query
+| sort - count
+| head 20

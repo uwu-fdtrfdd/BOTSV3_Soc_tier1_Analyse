@@ -264,11 +264,14 @@ index=botsv3 sourcetype IN ("stream:mysql","aws:rds:audit")
 
 ### Threat Intelligence Reference Table
 
-Statuses follow honest Tier 1 discipline: **`Pending`** (not yet investigated), **`Baseline`** (expected noise/SaaS), or **`Needs Review`** (warrants deeper pivot before escalating).
+Statuses follow honest Tier 1 discipline: **`Pending`** (not yet investigated), **`Baseline`** (expected noise/SaaS or closed triage), or **`Needs Review`** (warrants deeper pivot before escalating).
 
 | Indicator | Source | What to Check | Verdict |
 | :--- | :--- | :--- | :--- |
-| `gacrux.i-0920036c8ca91e501` | `osquery:results`, `stream:dns` | Inspect `pack_incident-response_shell_history` commands, `pack_fim_file_events` paths, and external DNS queries. | `Pending` |
+| `gacrux.i-06fea586f3d3c8ce8`, `gacrux.i-0920036c8ca91e501`, `gacrux.i-09cbc261e84259b54`, `gacrux.i-0cc93bade2b3cba63` | `osquery:results`, `stream:dns` | Checked shell history (`ec2-user`), mounts/devices/kernel modules, crontab (`reboot`), and DNS (`46,380`). `pack_fim_file_events` returned no results in this view; pivoted to `stats count by host, name` and raw events. | `Baseline` |
+| `polaris.cr7wwvryvz40.us-west-1.rds.amazonaws.com` | `stream:dns` (`gacrux*`) | AWS RDS DB endpoint in `us-west-1`. Keep as pivot context for Scenario 1 / cloud SSRF checks. | `Baseline` |
+| `ssm.us-west-1.amazonaws.com`, `ec2messages.us-west-1.amazonaws.com`, `gacrux.*.us-west-1.compute.internal` | `stream:dns` (`gacrux*`) | Standard EC2 management/SSM and internal VPC DNS lookups. | `Baseline` |
+| `/etc/cron.d/update-motd`, `/etc/cron.d/raid-check`, `/etc/cron.d/0hourly` | `pack_incident-response_crontab` (`username: "reboot"`) | Standard OS maintenance cron entries (`@daily`, `Sun 01:00`, hourly `01`). | `Baseline` |
 | `169.254.169.254` | `stream:http` | Confirm whether `1,115` IMDS requests (`200`/`301`) come from expected cloud tooling or potential SSRF. | `Needs Review` |
 | `13.125.33.130` | `aws:cloudwatchlogs:vpcflow` | Check IP ownership/reputation and confirm security groups block ports `11211`, `123`, `161`, `17`, `19`, `53` on `172.16.0.178`. | `Needs Review` |
 | `34.227.100.38:80` | `stream:http` | Verify service context behind `196` direct-IP HTTP requests returning `404`/`503`. | `Needs Review` |
@@ -276,11 +279,15 @@ Statuses follow honest Tier 1 discipline: **`Pending`** (not yet investigated), 
 | `BSTOLL-L.froth.ly` | `WinEventLog:Security`, `Sysmon` | Correlate `5157` blocks (`4,109`), `4625` count, and `Sysmon` process execution. | `Pending` |
 | `splunk.froth.ly` / O365 / OCSP | `stream:dns`, `stream:http` | Expected corporate, SaaS, and certificate-validation traffic matching normal baseline. | `Baseline` |
 
-### Case Note — `gacrux.i-0920036c8ca91e501` (Tier 1 Investigation Notes)
+### Case Note — Scenario 3 (`gacrux*`) Closed as `Baseline`
 
-1. **`osquery` (`shell_history`):** Filter `name="pack_incident-response_shell_history"` to `host="gacrux.i-0920036c8ca91e501"` and inspect commands for download/execution (`curl`, `wget`, `base64`, `python`), credential checks, or persistence changes.
-2. **`osquery` (`FIM`):** Pivot into `name="pack_fim_file_events"` for the same host and time window to confirm whether unexpected files were created, modified, or staged in web roots, `/tmp`, or startup paths.
-3. **`stream:dns`:** Filter DNS telemetry for `gacrux.i-0920036c8ca91e501` (`1,556` events) to separate routine AWS/SaaS lookups from unusual external domains before escalating.
+Full bilingual report with embedded Splunk 9.4.1 evidence: **[`docs/reports/scenario-3-gacrux.md`](docs/reports/scenario-3-gacrux.md)**.
+
+- **Hosts checked (`Baseline`):** `gacrux.i-06fea586f3d3c8ce8`, `gacrux.i-0920036c8ca91e501`, `gacrux.i-09cbc261e84259b54`, `gacrux.i-0cc93bade2b3cba63`.
+- **Shell & OS telemetry (`Baseline`):** `ec2-user` admin commands (`ps -ef | grep splunk`, `clear`, `sudo tail -f /var/log/cloud-init-output.log`), mounts (`/dev/pts`), device nodes (`/dev/core`), and standard kernel modules (`ipv6`, `ext4`, `jbd2`, `fscrypto`, `nfnetlink`, `tcp_diag`, `udp_diag`).
+- **FIM pivot note:** `pack_fim_file_events` returned **no results** in this lab view, so we pivoted to `stats count by host, name` and raw event inspection instead of assuming missing telemetry.
+- **Persistence (`Baseline`):** `pack_incident-response_crontab` (`username: "reboot"`) shows only standard `/etc/cron.d/update-motd`, `/etc/cron.d/raid-check`, and `/etc/cron.d/0hourly`.
+- **DNS (`Baseline`, 46,380 events):** `polaris.cr7wwvryvz40.us-west-1.rds.amazonaws.com` (kept as pivot context for Scenario 1 / cloud SSRF), `splunk.froth.ly`, `gacrux.*.us-west-1.compute.internal`, `ssm.us-west-1.amazonaws.com`, and `ec2messages.us-west-1.amazonaws.com`.
 
 ---
 
@@ -298,6 +305,9 @@ BOTSV3_Soc_tier1_Analyse/
 ├── README.md
 ├── TROUBLESHOOTING.md
 ├── queries.spl
+├── docs/
+│   └── reports/
+│       └── scenario-3-gacrux.md
 └── screenshots/
     ├── 01-index-audit-tstats.png
     ├── 02-dns-top-queries.png
@@ -310,5 +320,11 @@ BOTSV3_Soc_tier1_Analyse/
     ├── 09-http-top-sites.png
     ├── 10-aws-cloudtrail-api.png
     ├── 11-host-pivot-gacrux-bstoll.png
-    └── 12-mysql-rds-audit-events.jpg
+    ├── 12-mysql-rds-audit-events.jpg
+    ├── 13-gacrux-shell-history-table.png
+    ├── 14-gacrux-shell-history-raw.png
+    ├── 15-gacrux-osquery-raw-mounts-dev.png
+    ├── 16-gacrux-stream-dns.png
+    ├── 17-gacrux-kernel-modules.png
+    └── 18-gacrux-crontab-reboot.png
 ```
